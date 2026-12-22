@@ -42,6 +42,15 @@ function schema(PDO $p): void {
     if ((int)$p->query('SELECT COUNT(*) FROM restaurant_tables')->fetchColumn() === 0) {
         $s=$p->prepare('INSERT INTO restaurant_tables(number,active) VALUES(?,1)'); for($i=1;$i<=12;$i++) $s->execute([$i]);
     }
+    // Apply bundled illustrative WebP artwork once to seeded menu items, without
+    // overwriting a restaurant photo or any previously edited product image.
+    $assetVersion=$p->query("SELECT value FROM settings WHERE `key`='illustrative_food_assets_v1'")->fetchColumn();
+    if (!$assetVersion) {
+        $artwork=['Soupe de poisson'=>'soupe-de-poisson.webp','Soupe OMEGA3'=>'soupe-omega3.webp','Soupe Royale'=>'soupe-royale.webp','Almejas Marinee'=>'almejas-marinee.webp','Concha Fina'=>'concha-fina.webp','Croquette Poisson'=>'croquette-poisson.webp','Croquette Pulpo'=>'croquette-pulpo.webp','Salade Verte'=>'salade-verte.webp','Salade Russe'=>'salade-russe.webp','Salade Mixte'=>'salade-mixte.webp'];
+        $update=$p->prepare('UPDATE products SET image_path=? WHERE name=? AND image_path IS NULL');
+        foreach($artwork as $name=>$file)if(is_file(dirname(__DIR__).'/public/assets/products/'.$file))$update->execute(['/assets/products/'.$file,$name]);
+        $set=$p->prepare('INSERT INTO settings(`key`,value) VALUES(?,?)');$set->execute(['illustrative_food_assets_v1',gmdate('c')]);
+    }
     $email=getenv('ADMIN_EMAIL')?:'admin@omega3cabo.ma';
     $password=getenv('ADMIN_PASSWORD')?:'Omega3Cabo!2026';
     $adminPassword=getenv('ADMIN_PASSWORD')?:'';
