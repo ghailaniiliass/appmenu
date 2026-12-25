@@ -85,3 +85,57 @@ Ne pas placer un autre alias public sur `storage/`. Les photos `/uploads/{identi
 5. Planifier les sauvegardes MySQL **et** du dossier `storage/uploads/`, et essayer une restauration. Ne lancez les tests d’intégration qu’avec leur base éphémère : `php tests/http-smoke.php` utilise un port local et une nouvelle SQLite qu’il supprime à la fin.
 
 Les rôles administrateur/caisse et le service de commande sont en place. Le produit ne comprend pas de paiement en ligne, de terminal bancaire, de restauration des commandes en mode hors ligne, de MFA ni d’infrastructure de notifications push. Avant l’exploitation publique, faire vérifier TLS, politique de sauvegarde, secrets, comptes et procédure de support par le responsable technique du restaurant.
+
+## 6. Vercel + Supabase (hébergement sans serveur)
+
+Déploiement actuellement en ligne : **https://appmenu.vercel.app** (menu `/`, caisse `/caisse`, administration `/admin`).
+
+Vercel n’exécute pas PHP nativement : il utilise le runtime communautaire `vercel-php@0.9.0` (PHP 8.5) déclaré dans `vercel.json`, avec `public/` comme répertoire de sortie statique. Le point d’entrée `api/index.php` délègue à `src/api.php` : le même code sert donc en PHP-FPM, en local et sur Vercel.
+
+### 6.1 Base PostgreSQL (Supabase)
+
+Le projet Supabase doit contenir un rôle applicatif et un schéma dédiés (jamais `postgres` ni le schéma `public` exposé par l’API REST) :
+
+```sql
+create role omega_app login password 'SECRET_FORT_ET_UNIQUE' noinherit;
+create schema omega3;
+grant usage, create on schema omega3 to omega_app;
+grant connect on database postgres to omega_app;
+```
+
+L’application crée elle-même ses tables dans ce schéma au premier appel. Connexion à utiliser (mode **session** du pooler, port `5432`, car l’application utilise des requêtes préparées et des verrous de session) :
+
+```dotenv
+DATABASE_URL=postgres://omega_app.<ref-projet>:SECRET_FORT_ET_UNIQUE@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require&schema=omega3
+DB_SCHEMA=omega3
+SESSION_DRIVER=database
+SESSION_LIFETIME=43200
+```
+
+`aws-0-<région>.pooler.supabase.com` est la passerelle IPv4 Supabase (la connexion directe `db.<ref>.supabase.co` est IPv6 uniquement sur l’offre gratuite, or les fonctions Vercel sortent en IPv4).
+
+### 6.2 Variables d’environnement Vercel
+
+| Variable | Valeur |
+|---|---|
+| `DATABASE_URL` | URL Postgres ci-dessus |
+| `DB_SCHEMA` | `omega3` |
+| `ADMIN_EMAIL` | adresse de l’administrateur |
+| `ADMIN_PASSWORD` | secret aléatoire de 16 caractères minimum |
+| `APP_ENV` | `production` |
+| `SESSION_SECURE` | `true` |
+| `SESSION_DRIVER` | `database` |
+| `APP_URL` | `https://appmenu.vercel.app` |
+
+En `APP_ENV=production`, l’application refuse de démarrer si `ADMIN_PASSWORD` est absent, trop court ou égal au mot de passe de démonstration.
+
+### 6.3 Sans disque persistant
+
+- **Sessions** : `src/session.php` remplace les sessions fichiers par une table `sessions` (verrou d’avis PostgreSQL par session pour sérialiser les requêtes concurrentes d’un même utilisateur). Les instances Vercel partagent donc la connexion caisse/administration et le jeton CSRF.
+- **Photos** : le téléversement enregistre l’image dans `product_images` (base64) en plus du disque local ; `/uploads/{fichier}` est servi par `src/uploads.php` avec `Cache-Control: immutable`.
+- **Limites** : les fonctions sont sans état, un démarrage à froid ajoute ~250 ms au premier appel ; l’offre Hobby Vercel et Supabase convient à un seul restaurant, sans garantie de service. Pour une exploitation critique, la cible recommandée reste PHP-FPM + MySQL décrite en sections 1 à 5 (ou le même PostgreSQL, qui est aussi pris en charge).
+- **Administration** : le compte administrateur est créé au premier appel API avec `ADMIN_EMAIL`/`ADMIN_PASSWORD` ; créez ensuite les comptes caisse nominatifs dans **Administration → Équipe**, puis testez un cycle commande → validation → paiement avant l’ouverture.
+
+### 6.4 Redéployer
+
+Un `git push` sur la branche de production (`main`) déclenche un déploiement Vercel. Vérifications après déploiement : `/api/health` (doit répondre `{"status":"ok","database":"pgsql"}`), connexion administrateur, affichage du menu (42 plats, 12 tables) et commande de test à 160 DH (2 × Soupe OMEGA3 + 1 × Salade Saumon).

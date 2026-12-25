@@ -27,10 +27,24 @@ Un compte administrateur peut ouvrir la caisse. Pour travailler avec des rôles 
 
 > Changez le mot de passe de présentation dans **Administration → Commandes → Modifier le mot de passe** avant tout usage extérieur. Créez les comptes caisse individuels depuis **Administration → Équipe** ; ils ont accès à `/caisse`, mais pas au panneau administrateur. Pour un nouveau restaurant réel, définissez `ADMIN_EMAIL` et `ADMIN_PASSWORD`. N’exposez pas SQLite sur le Web comme base de production.
 
+## Version en ligne — Vercel + Supabase
+
+L’application est déployée sur Vercel (fonction PHP 8.5 `vercel-php`, interface statique en CDN) avec une base **PostgreSQL Supabase** : [https://appmenu.vercel.app](https://appmenu.vercel.app).
+
+| Espace | URL |
+|---|---|
+| Menu tactile clients | https://appmenu.vercel.app/ |
+| Caisse | https://appmenu.vercel.app/caisse |
+| Administration | https://appmenu.vercel.app/admin |
+
+Le compte administrateur (`ADMIN_EMAIL`) et son mot de passe sont définis dans les variables d’environnement du projet Vercel ; ils ne sont pas versionnés. Les comptes caisse nominatifs se créent depuis **Administration → Équipe**.
+
+Sur cette plateforme, il n’y a pas de disque persistant : les **sessions** et les **photos téléversées** sont stockées dans PostgreSQL (`sessions`, `product_images`), et le menu, les commandes et les comptes vivent dans le schéma `omega3` de Supabase. Le détail de la configuration est dans [`docs/deploiement.md`](docs/deploiement.md).
+
 ## Architecture et persistance
 
 - PHP 8+, endpoints REST JSON dans `src/api.php`, avec sessions HTTPOnly/SameSite, contrôle de rôle, jeton CSRF, requêtes PDO préparées et validations côté serveur.
-- Le moteur sélectionne **automatiquement SQLite en local** et prend en charge **MySQL ou MariaDB en production** via `DATABASE_URL=mysql://utilisateur:mot-de-passe@hôte:3306/base?charset=utf8mb4`. Créez auparavant la base et son utilisateur avec les privilèges nécessaires.
+- Le moteur sélectionne **automatiquement SQLite en local** et prend en charge **MySQL/MariaDB** (`DATABASE_URL=mysql://…`) et **PostgreSQL/Supabase** (`DATABASE_URL=postgres://…?sslmode=require&schema=omega3`) en production. Créez auparavant la base, le rôle et le schéma avec les privilèges nécessaires. Avec PostgreSQL/MySQL, les sessions HTTP et les photos téléversées sont conservées en base, ce qui permet un hébergement sans disque persistant (Vercel).
 - Tables relationnelles `users`, `categories`, `products`, `restaurant_tables`, `orders`, `order_items`, `settings`. Comptes de caisse nominatifs (création/désactivation/réinitialisation depuis le tableau de bord), rôle caisse distinct du rôle administrateur; les tablettes clients utilisent une interface publique sans identifiants. Clé d’idempotence unique + transaction SQL pour chaque commande ; le serveur recalcule chaque prix, vérifie les disponibilités et enregistre la photographie des noms et tarifs, même si le menu évolue ensuite.
 - Menu public sans compte ; caisse et panneau d’administration authentifiés. Les commandes de table entrent en caisse au statut `En attente` en interrogeant l’API toutes les 3,5 secondes, sans WebSocket ou infrastructure payante. Les sessions avec cookie `SameSite=Strict` doivent fonctionner sur la même origine — ne servez pas caisse, admin et menu depuis des noms d’hôte distincts.
 - Le ticket est imprimable par la boîte d’impression du navigateur. Déclenchement de notifications sonores après activation explicite dans la caisse.

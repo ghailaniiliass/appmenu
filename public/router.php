@@ -5,7 +5,8 @@ if ($path === '/') { http_response_code(200); header('Content-Type: text/html; c
 $static = __DIR__ . $path;
 if (preg_match('#^/uploads/([a-f0-9]{40}\.(?:jpg|png|webp))$#', $path, $m)) {
     $upload = __DIR__ . '/../storage/uploads/' . $m[1];
-    if (!is_file($upload)) { http_response_code(404); exit; }
+    // Hors disque local (Vercel/Supabase), les photos vivent dans la base.
+    if (!is_file($upload)) { require __DIR__ . '/../src/uploads.php'; stored_image_serve($m[1]); }
     header('Content-Type: ' . (str_ends_with($m[1], '.jpg') ? 'image/jpeg' : (str_ends_with($m[1], '.png') ? 'image/png' : 'image/webp')));
     header('Cache-Control: public, max-age=2592000, immutable'); readfile($upload); exit;
 }
