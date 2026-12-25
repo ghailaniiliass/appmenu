@@ -8,9 +8,7 @@ import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-// Le pont de développement vit dans tools/ pour que Vercel ne le prenne pas pour
-// l'entrée serveur du projet (seule la fonction PHP api/index.php sert l'API).
-const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+const root=dirname(fileURLToPath(import.meta.url));
 const php=process.env.PHP_BINARY||'php';
 const backendPort=Number(process.env.PHP_PORT||8117);
 const backend=spawn(php,['-d','opcache.enable=0','-d','opcache.enable_cli=0','-S',`127.0.0.1:${backendPort}`,'-t','public','public/router.php'],{cwd:root,stdio:'inherit',env:{...process.env,SESSION_SECURE:process.env.SESSION_SECURE||'false'}});
