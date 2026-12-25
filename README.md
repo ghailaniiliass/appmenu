@@ -29,13 +29,13 @@ Un compte administrateur peut ouvrir la caisse. Pour travailler avec des rôles 
 
 ## Version en ligne — Vercel + Supabase
 
-L’application est déployée sur Vercel (fonction PHP 8.5 `vercel-php`, interface statique en CDN) avec une base **PostgreSQL Supabase** : [https://appmenu.vercel.app](https://appmenu.vercel.app).
+L’application est déployée sur Vercel (fonction PHP 8.5 `vercel-php`, interface statique en CDN) avec une base **PostgreSQL Supabase** : [https://appmenu-theta.vercel.app](https://appmenu-theta.vercel.app).
 
 | Espace | URL |
 |---|---|
-| Menu tactile clients | https://appmenu.vercel.app/ |
-| Caisse | https://appmenu.vercel.app/caisse |
-| Administration | https://appmenu.vercel.app/admin |
+| Menu tactile clients | https://appmenu-theta.vercel.app/ |
+| Caisse | https://appmenu-theta.vercel.app/caisse |
+| Administration | https://appmenu-theta.vercel.app/admin |
 
 Le compte administrateur (`ADMIN_EMAIL`) et son mot de passe sont définis dans les variables d’environnement du projet Vercel ; ils ne sont pas versionnés. Les comptes caisse nominatifs se créent depuis **Administration → Équipe**.
 

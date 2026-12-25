@@ -88,7 +88,7 @@ Les rôles administrateur/caisse et le service de commande sont en place. Le pro
 
 ## 6. Vercel + Supabase (hébergement sans serveur)
 
-Déploiement actuellement en ligne : **https://appmenu.vercel.app** (menu `/`, caisse `/caisse`, administration `/admin`).
+Déploiement actuellement en ligne : **https://appmenu-theta.vercel.app** (menu `/`, caisse `/caisse`, administration `/admin`).
 
 Vercel n’exécute pas PHP nativement : il utilise le runtime communautaire `vercel-php@0.9.0` (PHP 8.5) déclaré dans `vercel.json`, avec `public/` comme répertoire de sortie statique. Le point d’entrée `api/index.php` délègue à `src/api.php` : le même code sert donc en PHP-FPM, en local et sur Vercel.
 
@@ -106,13 +106,13 @@ grant connect on database postgres to omega_app;
 L’application crée elle-même ses tables dans ce schéma au premier appel. Connexion à utiliser (mode **session** du pooler, port `5432`, car l’application utilise des requêtes préparées et des verrous de session) :
 
 ```dotenv
-DATABASE_URL=postgres://omega_app.<ref-projet>:SECRET_FORT_ET_UNIQUE@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require&schema=omega3
+DATABASE_URL=postgres://omega_app.<ref-projet>:SECRET_FORT_ET_UNIQUE@aws-1-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require&schema=omega3
 DB_SCHEMA=omega3
 SESSION_DRIVER=database
 SESSION_LIFETIME=43200
 ```
 
-`aws-0-<région>.pooler.supabase.com` est la passerelle IPv4 Supabase (la connexion directe `db.<ref>.supabase.co` est IPv6 uniquement sur l’offre gratuite, or les fonctions Vercel sortent en IPv4).
+`aws-1-<région>.pooler.supabase.com` est la passerelle IPv4 Supabase du projet (vérifié : le cluster du projet répond sur `aws-1-eu-west-1`, alors que `aws-0-eu-west-1` renvoie `tenant/user not found`). La connexion directe `db.<ref>.supabase.co` est IPv6 uniquement sur l’offre gratuite, or les fonctions Vercel sortent en IPv4 : utilisez le pooler, en mode **session** (port `5432`), et non le mode transaction (`6543`) qui casse les requêtes préparées et les verrous de session utilisés pour les sessions HTTP.
 
 ### 6.2 Variables d’environnement Vercel
 
@@ -125,7 +125,7 @@ SESSION_LIFETIME=43200
 | `APP_ENV` | `production` |
 | `SESSION_SECURE` | `true` |
 | `SESSION_DRIVER` | `database` |
-| `APP_URL` | `https://appmenu.vercel.app` |
+| `APP_URL` | `https://appmenu-theta.vercel.app` |
 
 En `APP_ENV=production`, l’application refuse de démarrer si `ADMIN_PASSWORD` est absent, trop court ou égal au mot de passe de démonstration.
 
@@ -139,3 +139,10 @@ En `APP_ENV=production`, l’application refuse de démarrer si `ADMIN_PASSWORD`
 ### 6.4 Redéployer
 
 Un `git push` sur la branche de production (`main`) déclenche un déploiement Vercel. Vérifications après déploiement : `/api/health` (doit répondre `{"status":"ok","database":"pgsql"}`), connexion administrateur, affichage du menu (42 plats, 12 tables) et commande de test à 160 DH (2 × Soupe OMEGA3 + 1 × Salade Saumon).
+
+### 6.5 Points vérifiés lors de la mise en ligne
+
+- **Entrée Node obligatoire** : le preset Node de Vercel exige un fichier d’entrée à la racine (`server.mjs`, `app.js`, `index.mjs`…). Le pont de développement reste donc **à la racine** ; le déplacer dans un sous-dossier fait échouer la construction avec « No entrypoint found ». L’API PHP, elle, est bien atteinte par la réécriture `/api/:path*` → `/api/index.php`.
+- **Réécritures** : Vercel conserve le chemin d’origine et la chaîne de requête, et ajoute un paramètre `path=<route>`. Le contrôleur lit donc `$_SERVER['REQUEST_URI']` normalement ; le paramètre `path` supplémentaire est ignoré.
+- **Diagnostic** : `GET /api/health` renvoie `{"status":"ok","database":"pgsql","db_connection":"ok"}`. En cas d’incident, `status` passe à `degraded` et, avec la variable `APP_DEBUG=true`, la réponse contient `db_error`, les pilotes PDO disponibles et l’URI résolue. **Désactivez `APP_DEBUG` en production** pour ne pas exposer le détail des erreurs.
+- **Ordre de déploiement** : rôle + schéma Supabase, puis variables d’environnement, puis déploiement. Le premier appel API crée le schéma applicatif, le menu (8 catégories, 42 plats), les 12 tables et le compte administrateur.
