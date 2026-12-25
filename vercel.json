@@ -9,10 +9,6 @@
   },
   "rewrites": [
     {
-      "source": "/api/status",
-      "destination": "/api/status.mjs"
-    },
-    {
       "source": "/api/:path*",
       "destination": "/api/index.php"
     },

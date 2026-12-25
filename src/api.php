@@ -7,6 +7,31 @@ header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff'); he
 if(preg_match('#^/uploads/([a-f0-9]{40}\.(?:jpg|png|webp))$#',(string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),$uploadMatch))stored_image_serve($uploadMatch[1]);
 require_once __DIR__.'/session.php';
 start_app_session();
+function probeDatabaseHosts(): array {
+    $url=(string)(getenv('DATABASE_URL')?:''); $parts=parse_url($url)?:[];
+    $user=rawurldecode((string)($parts['user']??'')); $pass=rawurldecode((string)($parts['pass']??''));
+    $db=ltrim((string)($parts['path']??'/postgres'),'/'); $current=(string)($parts['host']??'');
+    $candidates=array_values(array_unique(array_filter([
+        $current,
+        'aws-1-eu-west-1.pooler.supabase.com',
+        'aws-0-eu-west-1.pooler.supabase.com',
+        'aws-1-eu-central-1.pooler.supabase.com',
+        'aws-0-eu-central-1.pooler.supabase.com',
+    ])));
+    $results=[];
+    foreach ($candidates as $host) {
+        $started=microtime(true);
+        try {
+            $probe=new PDO('pgsql:host='.$host.';port=5432;dbname='.$db.';sslmode=require;connect_timeout=4',$user,$pass,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_TIMEOUT=>4]);
+            $probe->query('SELECT 1');
+            $results[$host]='ok';
+        } catch (Throwable $e) {
+            $results[$host]=$e->getMessage();
+        }
+        $results[$host.' (ms)']=(int)round((microtime(true)-$started)*1000);
+    }
+    return $results;
+}
 function appHealth(): never {
     $report=['status'=>'ok','app'=>'omega3-cabo-pos','database'=>dbDriver(),'php'=>PHP_VERSION];
     try { db()->query('SELECT 1'); $report['db_connection']='ok'; }
@@ -20,6 +45,7 @@ function appHealth(): never {
         $report['request']=['uri'=>$_SERVER['REQUEST_URI']??null,'query'=>$_GET];
         $report['drivers']=PDO::getAvailableDrivers();
         $report['tmp_writable']=is_writable(sys_get_temp_dir());
+        if ($report['db_connection'] !== 'ok') $report['db_probe']=probeDatabaseHosts();
     }
     out($report);
 }
