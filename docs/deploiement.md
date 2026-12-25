@@ -4,7 +4,7 @@ Ce guide décrit une mise en service contrôlée. Le code de la session présent
 
 ## 1. Prérequis du serveur
 
-- PHP **8.1+ FPM**, avec `pdo_mysql`, `pdo_sqlite`, `mbstring`, `fileinfo` ; Node 18 n’est nécessaire que pour le pont local `server.mjs`, pas pour PHP-FPM.
+- PHP **8.1+ FPM**, avec `pdo_mysql`, `pdo_sqlite`, `mbstring`, `fileinfo` ; Node 18 n’est nécessaire que pour le pont local `tools/server.mjs`, pas pour PHP-FPM.
 - MySQL 8+ ou MariaDB 10.6+, Nginx, TLS/HTTPS ; DNS configuré pour le domaine du restaurant.
 - Déployer le projet de manière que la **racine du site soit uniquement `public/`**. Le code source, `.env`, `storage/` et les sauvegardes ne doivent pas être dans la racine exposée par HTTP.
 

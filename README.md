@@ -11,7 +11,7 @@ Le dépôt initial `c089d4d` ne contenait qu’un `README.md` de 10 octets, ni a
 Pré-requis : **Node.js 18+**, PHP **8.1+** (CLI), extensions `pdo_sqlite`, `pdo_mysql`, `mbstring`, `fileinfo`, et une base writable dans `storage/`.
 
 ```sh
-node server.mjs
+node tools/server.mjs
 ```
 
 Ouvrir `http://localhost:8000` (menu tactile), `/caisse` (caisse), ou `/admin` (administration). Lorsque `DATABASE_URL` n’est pas définie, la base SQLite persistante `storage/omega.sqlite` est créée automatiquement avec le menu demandé et douze tables. Elle est ignorée par Git.
@@ -61,7 +61,7 @@ Exemples de base MySQL, variables PHP-FPM, Nginx/TLS et contrôle avant service 
 5. Mettre un proxy TLS en frontal sur PHP-FPM ; router `/api/*`, `/caisse`, `/admin` et les routes publiques vers `public/index.php` (ou employer la réécriture Apache fournie dans `public/.htaccess`), et exposer les photos par le contrôleur ou un alias contrôlé du reverse proxy. La session sécurisée requiert HTTPS.
 6. Tester `/api/health`, la connexion, le menu, un cycle client → caisse → `Validée` → `Payée`, l’impression, et l’import contrôlé des photos avant le service.
 
-Le pont Node/PHP de développement (`server.mjs`) et le serveur PHP intégré servent à la démonstration ; **ils ne constituent pas des serveurs de production**. En production, servez PHP-FPM derrière un proxy TLS et activez la réécriture vers `public/index.php`. L’API expose un polling en temps réel rapproché (3,5 secondes) ; elle n’installe ni Redis/Reverb, ni Flutter : la tablette utilise une web app tactile installable et responsive sur navigateur. Le système de paiement reste une saisie et une confirmation de statut au comptoir, pas un traitement bancaire.
+Le pont Node/PHP de développement (`tools/server.mjs`) et le serveur PHP intégré servent à la démonstration ; **ils ne constituent pas des serveurs de production**. En production, servez PHP-FPM derrière un proxy TLS et activez la réécriture vers `public/index.php`. L’API expose un polling en temps réel rapproché (3,5 secondes) ; elle n’installe ni Redis/Reverb, ni Flutter : la tablette utilise une web app tactile installable et responsive sur navigateur. Le système de paiement reste une saisie et une confirmation de statut au comptoir, pas un traitement bancaire.
 
 ## Tests
 
