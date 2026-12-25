@@ -16,7 +16,12 @@ function appHealth(): never {
         if (getenv('APP_DEBUG')==='true') $report['db_error']=$e->getMessage();
     }
     $report['session']=isset($_SESSION)&&is_array($_SESSION)?'active':'inactive';
-    out($report, $report['status']==='ok'?200:503);
+    if (getenv('APP_DEBUG')==='true') {
+        $report['request']=['uri'=>$_SERVER['REQUEST_URI']??null,'query'=>$_GET];
+        $report['drivers']=PDO::getAvailableDrivers();
+        $report['tmp_writable']=is_writable(sys_get_temp_dir());
+    }
+    out($report);
 }
 function out(mixed $data,int $status=200): never {http_response_code($status);header('Content-Type: application/json; charset=utf-8');echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
 function body(): array {$v=json_decode(file_get_contents('php://input'),true);if(!is_array($v))out(['error'=>'Corps JSON invalide.'],400);return $v;}
