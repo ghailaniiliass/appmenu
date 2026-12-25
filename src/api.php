@@ -7,13 +7,25 @@ header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff'); he
 if(preg_match('#^/uploads/([a-f0-9]{40}\.(?:jpg|png|webp))$#',(string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),$uploadMatch))stored_image_serve($uploadMatch[1]);
 require_once __DIR__.'/session.php';
 start_app_session();
+function appHealth(): never {
+    $report=['status'=>'ok','app'=>'omega3-cabo-pos','database'=>dbDriver(),'php'=>PHP_VERSION];
+    try { db()->query('SELECT 1'); $report['db_connection']='ok'; }
+    catch (Throwable $e) {
+        $report['status']='degraded'; $report['db_connection']='failed';
+        error_log('[omega3] health db: '.$e->getMessage());
+        if (getenv('APP_DEBUG')==='true') $report['db_error']=$e->getMessage();
+    }
+    $report['session']=isset($_SESSION)&&is_array($_SESSION)?'active':'inactive';
+    out($report, $report['status']==='ok'?200:503);
+}
 function out(mixed $data,int $status=200): never {http_response_code($status);header('Content-Type: application/json; charset=utf-8');echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
 function body(): array {$v=json_decode(file_get_contents('php://input'),true);if(!is_array($v))out(['error'=>'Corps JSON invalide.'],400);return $v;}
 function requireRole(array $roles): array { $u=$_SESSION['user']??null;if(!$u||!in_array($u['role'],$roles,true))out(['error'=>'Authentification requise.'],401);$s=db()->prepare('SELECT active FROM users WHERE id=?');$s->execute([(int)$u['id']]);if(!(int)$s->fetchColumn()){$_SESSION=[];session_destroy();out(['error'=>'Compte désactivé.'],401);}if($_SERVER['REQUEST_METHOD']!=='GET'&&!hash_equals($_SESSION['csrf']??'',$_SERVER['HTTP_X_CSRF_TOKEN']??''))out(['error'=>'Jeton de sécurité expiré. Rechargez la page.'],419);return $u;}
 function productPublic(array $p): array {return $p;}
 function orderDetail(PDO $p,int $id): array|false {$s=$p->prepare('SELECT o.*,r.number AS current_table FROM orders o JOIN restaurant_tables r ON r.id=o.table_id WHERE o.id=?');$s->execute([$id]);$o=$s->fetch();if(!$o)return false;$s=$p->prepare('SELECT product_id,name,quantity,unit_price,line_total FROM order_items WHERE order_id=? ORDER BY id');$s->execute([$id]);$o['items']=$s->fetchAll();return $o;}
+if((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)==='/api/health')appHealth();
 try {$p=db();$method=$_SERVER['REQUEST_METHOD'];$path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
-if($path==='/api/health')out(['status'=>'ok','app'=>'omega3-cabo-pos','database'=>dbDriver(),'session'=>(isset($_SESSION)?'active':'inactive')]);
+
 if($path==='/api/menu'&&$method==='GET'){
  $categories=$p->query('SELECT id,name,sort_order FROM categories WHERE active=1 ORDER BY sort_order,id')->fetchAll();$products=$p->query('SELECT p.id,p.category_id,p.name,p.price,p.description,p.ingredients,p.image_path,p.available,p.sort_order FROM products p JOIN categories c ON c.id=p.category_id WHERE c.active=1 AND p.available=1 ORDER BY c.sort_order,p.sort_order,p.id')->fetchAll();$tables=$p->query('SELECT id,number FROM restaurant_tables WHERE active=1 ORDER BY number')->fetchAll();out(['categories'=>$categories,'products'=>$products,'tables'=>$tables,'currency'=>'DH']);
 }
@@ -43,4 +55,4 @@ if($path==='/api/admin/data'&&$method==='GET'){$u=requireRole(['admin']);out(['c
 if($path==='/api/admin/users'&&$method==='POST'){$u=requireRole(['admin']);$v=body();$id=(int)($v['id']??0);$name=trim((string)($v['name']??''));$email=strtolower(trim((string)($v['email']??'')));$password=(string)($v['password']??'');$active=empty($v['active'])?0:1;if(!$name||mb_strlen($name)>120||!filter_var($email,FILTER_VALIDATE_EMAIL)||mb_strlen($email)>190)out(['error'=>'Nom et adresse e-mail valides obligatoires.'],422);if(!$id&&strlen($password)<12)out(['error'=>'Choisissez un mot de passe temporaire de 12 caractères minimum.'],422);if($id&&(int)$u['id']===$id&&!$active)out(['error'=>'Vous ne pouvez pas désactiver votre propre compte.'],422);try{if($id){$s=$p->prepare('UPDATE users SET name=?,email=?,active=?'.($password!==''?',password=?':'').' WHERE id=? AND role=\'cashier\'');$args=[$name,$email,$active];if($password!==''){if(strlen($password)<12)out(['error'=>'Le nouveau mot de passe doit compter au moins 12 caractères.'],422);$args[]=password_hash($password,PASSWORD_DEFAULT);}$args[]=$id;$s->execute($args);if(!$s->rowCount()){$s=$p->prepare('SELECT id FROM users WHERE id=? AND role=\'cashier\'');$s->execute([$id]);if(!$s->fetch())out(['error'=>'Compte caisse introuvable.'],404);}}else{$s=$p->prepare('INSERT INTO users(name,email,password,role,active) VALUES(?,?,?,\'cashier\',?)');$s->execute([$name,$email,password_hash($password,PASSWORD_DEFAULT),$active]);}}catch(PDOException $e){if(str_contains(strtolower($e->getMessage()),'unique')||str_contains(strtolower($e->getMessage()),'duplicate'))out(['error'=>'Cette adresse e-mail est déjà utilisée.'],409);throw $e;}out(['ok'=>true]);}
 if($path==='/api/admin/password'&&$method==='POST'){$u=requireRole(['admin']);$v=body();$old=(string)($v['current_password']??'');$new=(string)($v['new_password']??'');$s=$p->prepare('SELECT password FROM users WHERE id=?');$s->execute([$u['id']]);if(!password_verify($old,(string)$s->fetchColumn()))out(['error'=>'Mot de passe actuel incorrect.'],401);if(strlen($new)<12)out(['error'=>'Choisissez au moins 12 caractères.'],422);$s=$p->prepare('UPDATE users SET password=? WHERE id=?');$s->execute([password_hash($new,PASSWORD_DEFAULT),$u['id']]);out(['ok'=>true]);}
 out(['error'=>'Route introuvable.'],404);
-}catch(Throwable $e){error_log('[omega3] '.$e->getMessage());out(['error'=>'Erreur serveur. Réessayez ou contactez le responsable.'],500);}
+}catch(Throwable $e){error_log('[omega3] '.$e->getMessage());$failure=['error'=>'Erreur serveur. Réessayez ou contactez le responsable.'];if(getenv('APP_DEBUG')==='true'){$failure['debug']=get_class($e).': '.$e->getMessage();}out($failure,500);}
